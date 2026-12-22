@@ -357,3 +357,55 @@ class MainActivity : AppCompatActivity() {
 
     private fun turnPage(delta: Int) {
         pageIndex = (pageIndex + delta).coerceIn(0, pages.lastIndex)
+        prefs.edit().putInt("last_page", pageIndex).apply()
+        renderPage()
+    }
+
+    private fun renderPage() {
+        val body = pages.getOrElse(pageIndex) { "" }
+        binding.tvPage.text = "$body\n\n[${pageIndex + 1} / ${pages.size}]"
+    }
+
+    private fun toggleBars() {
+        val next = if (binding.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        binding.topBar.visibility = next
+        binding.bottomBar.visibility = next
+    }
+
+    private fun applyLanguageLabels() {
+        if (isKo) {
+            binding.btnOpen.text = "파일"
+            binding.btnModePage.text = "페이지"
+            binding.btnModeScroll.text = "스크롤"
+            binding.btnModeWeb.text = "웹"
+            binding.btnBookmark.text = "책갈피"
+            binding.btnTheme.text = "야간"
+            binding.btnAmber.text = "필터"
+            binding.btnCopy.text = "복사"
+            binding.btnAuto.text = "자동"
+        } else {
+            binding.btnOpen.text = "Open"
+            binding.btnModePage.text = "Page"
+            binding.btnModeScroll.text = "Scroll"
+            binding.btnModeWeb.text = "Web"
+            binding.btnBookmark.text = "Marks"
+            binding.btnTheme.text = "Night"
+            binding.btnAmber.text = "Filter"
+            binding.btnCopy.text = "Copy"
+            binding.btnAuto.text = "Auto"
+        }
+    }
+
+    override fun onBackPressed() {
+        if (currentMode == ViewMode.WEB && webFragment?.canGoBackInWeb() == true) {
+            webFragment?.goBackInWeb()
+            return
+        }
+        super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        scrollEngine.stopAuto()
+        super.onDestroy()
+    }
+}
