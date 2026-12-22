@@ -12,6 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.youn.txtviewer.R
 import com.youn.txtviewer.databinding.ActivityMainBinding
@@ -120,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnModePage.setOnClickListener { switchMode(ViewMode.PAGE) }
         binding.btnModeScroll.setOnClickListener { switchMode(ViewMode.SCROLL) }
         binding.btnModeWeb.setOnClickListener { switchMode(ViewMode.WEB) }
+        binding.btnBookmark.setOnClickListener { showTxtBookmarksDialog() }
 
         binding.btnCopy.setOnClickListener {
             val textToCopy = if (currentMode == ViewMode.PAGE) {
@@ -165,6 +167,94 @@ class MainActivity : AppCompatActivity() {
             isAmberFilter = !isAmberFilter
             binding.amberOverlay.visibility = if (isAmberFilter) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun getTxtBookmarks(): MutableList<String> {
+        val raw = prefs.getString("txt_bookmarks", "") ?: ""
+        return if (raw.isBlank()) mutableListOf() else raw.split("||").toMutableList()
+    }
+
+    private fun saveTxtBookmark() {
+        val entry = if (currentMode == ViewMode.SCROLL) {
+            "SCROLL:${binding.scrollContainer.scrollY}"
+        } else {
+            "PAGE:$pageIndex"
+        }
+        val list = getTxtBookmarks().filterNot { it == entry }.toMutableList()
+        list.add(0, entry)
+        prefs.edit().putString("txt_bookmarks", list.take(30).joinToString("||")).apply()
+        Toast.makeText(this, getString(R.string.bookmark_saved), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showTxtBookmarksDialog() {
+        val list = getTxtBookmarks()
+        val labels = list.mapIndexed { i, item ->
+            if (item.startsWith("SCROLL:")) {
+                "#${i + 1} 스크롤 ${item.removePrefix("SCROLL:")}px"
+            } else {
+                val p = (item.removePrefix("PAGE:").toIntOrNull() ?: 0) + 1
+                "#${i + 1} 페이지 $p / ${pages.size}"
+            }
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle(if (isKo) "책갈피 / Bookmarks" else "Bookmarks / 책갈피")
+            .setPositiveButton(if (isKo) "현재 위치 저장" else "Save Current") { _, _ ->
+                saveTxtBookmark()
+            }
+            .setItems(labels) { _, which ->
+                val target = list[which]
+                if (target.startsWith("SCROLL:")) {
+                    switchMode(ViewMode.SCROLL)
+                    val y = target.removePrefix("SCROLL:").toIntOrNull() ?: 0
+                    binding.scrollContainer.post { binding.scrollContainer.scrollTo(0, y) }
+                } else {
+                    switchMode(ViewMode.PAGE)
+                    val p = target.removePrefix("PAGE:").toIntOrNull() ?: 0
+                    pageIndex = p.coerceIn(0, pages.lastIndex)
+                    renderPage()
+                }
+            }
+            .setNeutralButton(if (isKo) "전체 삭제" else "Clear All") { _, _ ->
+                prefs.edit().remove("txt_bookmarks").apply()
+            }
+            .setNegativeButton(if (isKo) "닫기" else "Close", null)
+            .show()
+    }
+
+    private fun getWebBookmarks(): MutableList<String> {
+        val raw = prefs.getString("web_bookmarks", "") ?: ""
+        return if (raw.isBlank()) mutableListOf() else raw.split("||").toMutableList()
+    }
+
+    private fun saveWebBookmark(title: String, url: String) {
+        val cleanTitle = title.replace("||", " ").replace("##", " ")
+        val entry = "$cleanTitle##$url"
+        val list = getWebBookmarks().filterNot { it.endsWith("##$url") }.toMutableList()
+        list.add(0, entry)
+        prefs.edit().putString("web_bookmarks", list.take(40).joinToString("||")).apply()
+        Toast.makeText(this, getString(R.string.bookmark_saved), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showWebBookmarksDialog() {
+        val list = getWebBookmarks()
+        val labels = list.map {
+            val parts = it.split("##", limit = 2)
+            if (parts.size == 2) "${parts[0]}\n${parts[1]}" else it
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle(if (isKo) "웹 북마크 / Web Bookmarks" else "Web Bookmarks / 웹 북마크")
+            .setItems(labels) { _, which ->
+                val parts = list[which].split("##", limit = 2)
+                val url = if (parts.size == 2) parts[1] else parts[0]
+                webFragment?.loadUrl(url)
+            }
+            .setNeutralButton(if (isKo) "전체 삭제" else "Clear All") { _, _ ->
+                prefs.edit().remove("web_bookmarks").apply()
+            }
+            .setNegativeButton(if (isKo) "닫기" else "Close", null)
+            .show()
     }
 
     private fun applyResolutionPadding() {
@@ -217,7 +307,10 @@ class MainActivity : AppCompatActivity() {
                 binding.scrollContainer.visibility = View.GONE
                 binding.webContainer.visibility = View.VISIBLE
                 if (webFragment == null) {
-                    val frag = WebReaderFragment()
+                    val frag = WebReaderFragment().apply {
+                        onSaveBookmark = { title, url -> saveWebBookmark(title, url) }
+                        onOpenBookmarks = { showWebBookmarksDialog() }
+                    }
                     webFragment = frag
                     supportFragmentManager.beginTransaction()
                         .replace(R.id.webContainer, frag)
@@ -264,53 +357,3 @@ class MainActivity : AppCompatActivity() {
 
     private fun turnPage(delta: Int) {
         pageIndex = (pageIndex + delta).coerceIn(0, pages.lastIndex)
-        prefs.edit().putInt("last_page", pageIndex).apply()
-        renderPage()
-    }
-
-    private fun renderPage() {
-        val body = pages.getOrElse(pageIndex) { "" }
-        binding.tvPage.text = "$body\n\n[${pageIndex + 1} / ${pages.size}]"
-    }
-
-    private fun toggleBars() {
-        val next = if (binding.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        binding.topBar.visibility = next
-        binding.bottomBar.visibility = next
-    }
-
-    private fun applyLanguageLabels() {
-        if (isKo) {
-            binding.btnOpen.text = "파일"
-            binding.btnModePage.text = "페이지"
-            binding.btnModeScroll.text = "스크롤"
-            binding.btnModeWeb.text = "웹"
-            binding.btnTheme.text = "야간"
-            binding.btnAmber.text = "필터"
-            binding.btnCopy.text = "복사"
-            binding.btnAuto.text = "자동"
-        } else {
-            binding.btnOpen.text = "Open"
-            binding.btnModePage.text = "Page"
-            binding.btnModeScroll.text = "Scroll"
-            binding.btnModeWeb.text = "Web"
-            binding.btnTheme.text = "Night"
-            binding.btnAmber.text = "Filter"
-            binding.btnCopy.text = "Copy"
-            binding.btnAuto.text = "Auto"
-        }
-    }
-
-    override fun onBackPressed() {
-        if (currentMode == ViewMode.WEB && webFragment?.canGoBackInWeb() == true) {
-            webFragment?.goBackInWeb()
-            return
-        }
-        super.onBackPressed()
-    }
-
-    override fun onDestroy() {
-        scrollEngine.stopAuto()
-        super.onDestroy()
-    }
-}
