@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper_bg">#F4EFE6</color>
+    <color name="paper_fg">#23201E</color>
+    <color name="night_bg">#16191D</color>
+    <color name="night_fg">#D6D2C9</color>
+    <color name="bar_bg">#22262C</color>
+    <color name="amber_filter">#18FF9E2C</color>
+</resources>
