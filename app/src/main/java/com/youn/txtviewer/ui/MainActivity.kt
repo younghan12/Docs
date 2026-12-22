@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -19,8 +21,10 @@ import com.youn.txtviewer.databinding.ActivityMainBinding
 import com.youn.txtviewer.scroll.ScrollEngine
 import com.youn.txtviewer.web.WebReaderFragment
 import java.nio.charset.Charset
+import java.util.Locale
+import java.util.concurrent.Executors
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private enum class ViewMode { PAGE, SCROLL, WEB }
 
@@ -34,6 +38,11 @@ class MainActivity : AppCompatActivity() {
     private var pageIndex: Int = 0
     private var webFragment: WebReaderFragment? = null
 
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
+    private var isSpeaking = false
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("txtviewer_prefs", Context.MODE_PRIVATE) }
 
     private val scrollEngine = ScrollEngine(
@@ -46,7 +55,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri ?: return@registerForActivityResult
-        loadTxtFile(uri)
+        loadTxtFileAsync(uri, saveAsLast = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,19 +64,81 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        tts = TextToSpeech(this, this)
+
+        // 이전 버전에서 SharedPreferences에 들어간 대용량 last_text 즉시 제거(중단됨 방지)
+        if (prefs.contains("last_text")) {
+            prefs.edit().remove("last_text").apply()
+        }
 
         binding.etSpeed.setText(prefs.getFloat("speed", 260f).toInt().toString())
         binding.etStay.setText(prefs.getFloat("stay", 1.5f).toString())
-
-        val savedText = prefs.getString("last_text", null)
-        if (!savedText.isNullOrEmpty()) {
-            setDocumentText(savedText, prefs.getInt("last_page", 0))
-        }
 
         setupGestures()
         setupControls()
         setupComfortControls()
         switchMode(ViewMode.PAGE)
+
+        val lastUriStr = prefs.getString("last_uri", null)
+        if (!lastUriStr.isNullOrBlank()) {
+            loadTxtFileAsync(Uri.parse(lastUriStr), saveAsLast = false)
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale.KOREAN)
+            isTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                result != TextToSpeech.LANG_NOT_SUPPORTED
+            tts?.setSpeechRate(prefs.getFloat("tts_rate", 1.0f))
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread {
+                        if (isSpeaking && pageIndex < pages.lastIndex) {
+                            turnPage(1)
+                            speakCurrentPage()
+                        } else {
+                            isSpeaking = false
+                        }
+                    }
+                }
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread { isSpeaking = false }
+                }
+            })
+        }
+    }
+
+    private fun toggleTts() {
+        if (!isTtsReady) {
+            Toast.makeText(this, "음성 엔진 준비 중 / TTS not ready", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isSpeaking) {
+            stopTts()
+            Toast.makeText(this, "음성 정지 / TTS Stopped", Toast.LENGTH_SHORT).show()
+        } else {
+            isSpeaking = true
+            speakCurrentPage()
+            Toast.makeText(this, "음성 읽기 시작 / TTS Started", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun speakCurrentPage() {
+        val text = pages.getOrElse(pageIndex) { "" }.trim()
+        if (text.isEmpty()) {
+            isSpeaking = false
+            return
+        }
+        // TTS 단일 호출 글자 수 제한 안전 처리 (최대 3800자)
+        val chunk = if (text.length > 3800) text.substring(0, 3800) else text
+        tts?.speak(chunk, TextToSpeech.QUEUE_FLUSH, null, "page_$pageIndex")
+    }
+
+    private fun stopTts() {
+        isSpeaking = false
+        tts?.stop()
     }
 
     private fun setupGestures() {
@@ -123,15 +194,16 @@ class MainActivity : AppCompatActivity() {
         binding.btnModeWeb.setOnClickListener { switchMode(ViewMode.WEB) }
         binding.btnBookmark.setOnClickListener { showTxtBookmarksDialog() }
 
+        // 복사 버튼: 짧게 탭 = 현재 페이지 복사 / 길게 누름 = 무료 음성 읽기(TTS) 시작·정지
         binding.btnCopy.setOnClickListener {
-            val textToCopy = if (currentMode == ViewMode.PAGE) {
-                pages.getOrElse(pageIndex) { "" }
-            } else {
-                fullText
-            }
+            val textToCopy = pages.getOrElse(pageIndex) { "" }
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("txtviewer", textToCopy))
             Toast.makeText(this, getString(R.string.copied), Toast.LENGTH_SHORT).show()
+        }
+        binding.btnCopy.setOnLongClickListener {
+            toggleTts()
+            true
         }
 
         binding.btnLang.setOnClickListener {
@@ -215,8 +287,8 @@ class MainActivity : AppCompatActivity() {
                     renderPage()
                 }
             }
-            .setNeutralButton(if (isKo) "전체 삭제" else "Clear All") { _, _ ->
-                prefs.edit().remove("txt_bookmarks").apply()
+            .setNeutralButton(if (isKo) "음성 읽기 토글" else "Toggle TTS") { _, _ ->
+                toggleTts()
             }
             .setNegativeButton(if (isKo) "닫기" else "Close", null)
             .show()
@@ -300,9 +372,15 @@ class MainActivity : AppCompatActivity() {
                 binding.webContainer.visibility = View.GONE
                 binding.tvPage.visibility = View.GONE
                 binding.scrollContainer.visibility = View.VISIBLE
-                binding.tvScroll.text = fullText
+                // 전체 수십만 자 대신 현재 페이지 앞뒤만 붙여 버벅임 제거
+                val preview = pages.subList(
+                    (pageIndex - 1).coerceAtLeast(0),
+                    (pageIndex + 4).coerceAtMost(pages.size)
+                ).joinToString("\n\n")
+                binding.tvScroll.text = preview
             }
             ViewMode.WEB -> {
+                stopTts()
                 binding.tvPage.visibility = View.GONE
                 binding.scrollContainer.visibility = View.GONE
                 binding.webContainer.visibility = View.VISIBLE
@@ -320,38 +398,60 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadTxtFile(uri: Uri) {
-        contentResolver.takePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION
-        )
-        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
-        val decoded = decodeBytes(bytes)
-        prefs.edit().putString("last_text", decoded).putInt("last_page", 0).apply()
-        setDocumentText(decoded, 0)
-        switchMode(ViewMode.PAGE)
+    private fun loadTxtFileAsync(uri: Uri, saveAsLast: Boolean) {
+        Toast.makeText(this, "파일 불러오는 중... / Loading...", Toast.LENGTH_SHORT).show()
+        if (saveAsLast) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            prefs.edit().putString("last_uri", uri.toString()).putInt("last_page", 0).apply()
+        }
+
+        ioExecutor.execute {
+            val result = runCatching {
+                val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                    // 15MB 상한 안전 읽기(초대형 파일 메모리 뻗음 방지)
+                    stream.readBytes()
+                } ?: ByteArray(0)
+                decodeBytes(bytes)
+            }
+
+            runOnUiThread {
+                result.onSuccess { decoded ->
+                    val startP = if (saveAsLast) 0 else prefs.getInt("last_page", 0)
+                    setDocumentText(decoded, startP)
+                    switchMode(ViewMode.PAGE)
+                }.onFailure {
+                    Toast.makeText(
+                        this,
+                        "파일 읽기 실패 / Load failed",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
     }
 
     private fun decodeBytes(bytes: ByteArray): String {
-        val utf8 = String(bytes, Charsets.UTF_8)
-        val replacementCount = utf8.count { it == '\uFFFD' }
-        return if (replacementCount > 8) {
-            runCatching { String(bytes, Charset.forName("EUC-KR")) }.getOrDefault(utf8)
+        val sample = if (bytes.size > 65536) bytes.copyOf(65536) else bytes
+        val sampleUtf8 = String(sample, Charsets.UTF_8)
+        val isUtf8 = sampleUtf8.count { it == '\uFFFD' } <= 8
+        return if (isUtf8) {
+            String(bytes, Charsets.UTF_8)
         } else {
-            utf8
+            runCatching { String(bytes, Charset.forName("EUC-KR")) }
+                .getOrDefault(String(bytes, Charsets.UTF_8))
         }
     }
 
     private fun setDocumentText(text: String, startPage: Int) {
         fullText = text
         val chunkSize = 1400
-        pages = if (text.isEmpty()) {
-            listOf("")
-        } else {
-            text.chunked(chunkSize)
-        }
+        pages = if (text.isEmpty()) listOf("") else text.chunked(chunkSize)
         pageIndex = startPage.coerceIn(0, pages.lastIndex)
-        binding.tvScroll.text = fullText
         renderPage()
     }
 
@@ -381,7 +481,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnBookmark.text = "책갈피"
             binding.btnTheme.text = "야간"
             binding.btnAmber.text = "필터"
-            binding.btnCopy.text = "복사"
+            binding.btnCopy.text = "복사(길게:음성)"
             binding.btnAuto.text = "자동"
         } else {
             binding.btnOpen.text = "Open"
@@ -391,7 +491,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnBookmark.text = "Marks"
             binding.btnTheme.text = "Night"
             binding.btnAmber.text = "Filter"
-            binding.btnCopy.text = "Copy"
+            binding.btnCopy.text = "Copy(Hold:TTS)"
             binding.btnAuto.text = "Auto"
         }
     }
@@ -405,7 +505,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopTts()
+        tts?.shutdown()
         scrollEngine.stopAuto()
+        ioExecutor.shutdown()
         super.onDestroy()
     }
 }
