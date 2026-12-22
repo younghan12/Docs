@@ -308,7 +308,7 @@ class MainActivity : AppCompatActivity() {
                 binding.webContainer.visibility = View.VISIBLE
                 if (webFragment == null) {
                     val frag = WebReaderFragment().apply {
-                        onSaveBookmark = { title, url -> saveWebBookmark(title, url) }
+                        onSaveBookmark = { title: String, url: String -> saveWebBookmark(title, url) }
                         onOpenBookmarks = { showWebBookmarksDialog() }
                     }
                     webFragment = frag
