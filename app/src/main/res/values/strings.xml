@@ -6,6 +6,7 @@
     <string name="mode_web">웹 / Web</string>
     <string name="theme_toggle">야간 / Night</string>
     <string name="amber_toggle">필터 / Filter</string>
+    <string name="bookmark_btn">책갈피 / Marks</string>
     <string name="auto_toggle">자동 / Auto</string>
     <string name="copy_text">복사 / Copy</string>
     <string name="lang_toggle">KO/EN</string>
@@ -13,5 +14,8 @@
     <string name="stay_hint">스테이(s)</string>
     <string name="url_hint">https://</string>
     <string name="go">이동 / Go</string>
+    <string name="save_bookmark">저장 / Save</string>
+    <string name="list_bookmark">목록 / List</string>
     <string name="copied">복사 완료 / Copied</string>
+    <string name="bookmark_saved">책갈피 저장됨 / Saved</string>
 </resources>
