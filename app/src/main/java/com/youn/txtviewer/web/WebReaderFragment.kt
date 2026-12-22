@@ -23,6 +23,9 @@ class WebReaderFragment : Fragment() {
     private var pendingUrl: String = "https://example.com"
     private lateinit var scrollEngine: ScrollEngine
 
+    var onSaveBookmark: ((title: String, url: String) -> Unit)? = null
+    var onOpenBookmarks: (() -> Unit)? = null
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -72,6 +75,13 @@ class WebReaderFragment : Fragment() {
                 if (host.contains("doubleclick") || host.contains("googlesyndication")) return true
                 return false
             }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!url.isNullOrBlank()) {
+                    pendingUrl = url
+                    binding.etUrl.setText(url)
+                }
+            }
         }
 
         binding.webView.setOnTouchListener { v, event ->
@@ -85,6 +95,19 @@ class WebReaderFragment : Fragment() {
 
         binding.btnGo.setOnClickListener {
             loadUrl(binding.etUrl.text.toString())
+        }
+
+        binding.btnSaveMark.setOnClickListener {
+            val currentUrl = binding.webView.url?.takeIf { it.isNotBlank() }
+                ?: binding.etUrl.text.toString().trim()
+            if (currentUrl.isNotEmpty()) {
+                val title = binding.webView.title?.takeIf { it.isNotBlank() } ?: currentUrl
+                onSaveBookmark?.invoke(title, currentUrl)
+            }
+        }
+
+        binding.btnListMark.setOnClickListener {
+            onOpenBookmarks?.invoke()
         }
 
         loadUrl(pendingUrl)
@@ -110,10 +133,6 @@ class WebReaderFragment : Fragment() {
         scrollEngine.speedPxPerSec = speedPxPerSec
         scrollEngine.staySeconds = staySeconds
         if (enabled) scrollEngine.startAuto() else scrollEngine.stopAuto()
-    }
-
-    fun triggerStay() {
-        if (::scrollEngine.isInitialized) scrollEngine.triggerStay()
     }
 
     fun canGoBackInWeb(): Boolean = _binding?.webView?.canGoBack() == true
