@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 set -eu
-GRADLE_VERSION="8.9"
+GRADLE_VERSION="8.11.1"
 DIST_DIR="$HOME/.gradle/wrapper/dists/gradle-${GRADLE_VERSION}-bin"
 ZIP_PATH="/tmp/gradle-${GRADLE_VERSION}-bin.zip"
 APP_HOME="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
