@@ -23,6 +23,18 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/go" />
+
+        <Button
+            android:id="@+id/btnSaveMark"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/save_bookmark" />
+
+        <Button
+            android:id="@+id/btnListMark"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/list_bookmark" />
     </LinearLayout>
 
     <WebView
