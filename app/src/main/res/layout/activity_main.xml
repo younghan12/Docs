@@ -1,137 +1,249 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/paper_bg">
+    android:background="#121216">
 
+    <!-- TXT 뷰어 영역 -->
+    <FrameLayout
+        android:id="@+id/readerContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvPages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingTop="88dp"
+            android:paddingBottom="104dp" />
+    </FrameLayout>
+
+    <!-- 웹 브라우징 영역 -->
+    <LinearLayout
+        android:id="@+id/webContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="84dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#1B1B22"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp">
+
+            <Button
+                android:id="@+id/btnWebBack"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="←"
+                android:textSize="14sp" />
+
+            <EditText
+                android:id="@+id/etWebUrl"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="6dp"
+                android:layout_weight="1"
+                android:background="#2A2A35"
+                android:hint="URL 입력 / Enter URL"
+                android:imeOptions="actionGo"
+                android:inputType="textUri"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#9A9AA8"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnWebGo"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:paddingHorizontal="12dp"
+                android:text="이동 / Go"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/webFragmentContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- 상단 바 -->
     <HorizontalScrollView
         android:id="@+id/topBar"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bar_bg"
-        android:scrollbars="none"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        android:layout_gravity="top"
+        android:background="#E6121216"
+        android:paddingHorizontal="10dp"
+        android:paddingTop="32dp"
+        android:paddingBottom="8dp"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="6dp">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <Button android:id="@+id/btnOpen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/open_txt" />
-            <Button android:id="@+id/btnModePage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_page" />
-            <Button android:id="@+id/btnModeScroll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_scroll" />
-            <Button android:id="@+id/btnModeWeb" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_web" />
-            <Button android:id="@+id/btnBookmark" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bookmark_btn" />
-            <Button android:id="@+id/btnTheme" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/theme_toggle" />
-            <Button android:id="@+id/btnAmber" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/amber_toggle" />
-            <Button android:id="@+id/btnCopy" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/copy_text" />
-            <Button android:id="@+id/btnLang" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lang_toggle" />
+            <Button
+                android:id="@+id/btnOpenFile"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:text="파일 / File"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnBookmarks"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:text="책갈피 / Marks"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnTheme"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:text="야간 / Night"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnTts"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:text="TTS 재생"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnModeToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:text="웹 / Web"
+                android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>
 
-    <TextView
-        android:id="@+id/tvPage"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:lineSpacingExtra="8dp"
-        android:lineSpacingMultiplier="1.35"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="18dp"
-        android:textColor="@color/paper_fg"
-        android:textIsSelectable="true"
-        android:textSize="18sp"
-        app:layout_constraintBottom_toTopOf="@id/bottomBar"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar" />
-
-    <ScrollView
-        android:id="@+id/scrollContainer"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/bottomBar"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar">
-
-        <TextView
-            android:id="@+id/tvScroll"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="8dp"
-            android:lineSpacingMultiplier="1.4"
-            android:paddingHorizontal="20dp"
-            android:paddingVertical="18dp"
-            android:textColor="@color/paper_fg"
-            android:textIsSelectable="true"
-            android:textSize="18sp" />
-    </ScrollView>
-
-    <FrameLayout
-        android:id="@+id/webContainer"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/bottomBar"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar" />
-
-    <View
-        android:id="@+id/amberOverlay"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="@color/amber_filter"
-        android:clickable="false"
-        android:focusable="false"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
+    <!-- 하단 바 -->
     <LinearLayout
         android:id="@+id/bottomBar"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bar_bg"
-        android:orientation="horizontal"
-        android:padding="6dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        android:layout_gravity="bottom"
+        android:background="#F01A1A22"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="14dp">
 
-        <EditText
-            android:id="@+id/etSpeed"
-            android:layout_width="0dp"
+        <TextView
+            android:id="@+id/tvPageIndicator"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="@string/speed_hint"
-            android:inputType="numberDecimal"
-            android:textColor="#ECEAE4"
-            android:textColorHint="#A4AAB2" />
+            android:gravity="center"
+            android:paddingBottom="4dp"
+            android:text="0 / 0"
+            android:textColor="#D7D0EA"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/etStay"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="@string/stay_hint"
-            android:inputType="numberDecimal"
-            android:textColor="#ECEAE4"
-            android:textColorHint="#A4AAB2" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnAuto"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/auto_toggle" />
+            <EditText
+                android:id="@+id/etJumpPage"
+                android:layout_width="78dp"
+                android:layout_height="42dp"
+                android:gravity="center"
+                android:hint="페이지"
+                android:imeOptions="actionGo"
+                android:inputType="number"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#9A9AA8"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/etStaySec"
+                android:layout_width="64dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center"
+                android:hint="초"
+                android:inputType="number"
+                android:singleLine="true"
+                android:text="3"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#9A9AA8"
+                android:textSize="13sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnAutoScroll"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:paddingHorizontal="16dp"
+                android:text="자동 / Auto"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <!-- 5분 무입력 화면보호기 오버레이 -->
+    <FrameLayout
+        android:id="@+id/screenSaverOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F5050608"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/tvSaverStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="화면보호기 / Screen Saver"
+                android:textColor="#8A8FA3"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tvSaverHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="화면을 탭하면 복귀합니다"
+                android:textColor="#555A6B"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>
