@@ -25,7 +25,7 @@
             <Button android:id="@+id/btnOpen" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/open_txt" />
             <Button android:id="@+id/btnModePage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_page" />
             <Button android:id="@+id/btnModeScroll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_scroll" />
-            <Button android:id:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/btnModeWeb" android:text="@string/mode_web" />
+            <Button android:id="@+id/btnModeWeb" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/mode_web" />
             <Button android:id="@+id/btnBookmark" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/bookmark_btn" />
             <Button android:id="@+id/btnTheme" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/theme_toggle" />
             <Button android:id="@+id/btnAmber" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/amber_toggle" />
