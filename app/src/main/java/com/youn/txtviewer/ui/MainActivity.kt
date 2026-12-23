@@ -25,8 +25,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -35,25 +39,20 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val PREFS_NAME = "txt_viewer_prefs"
         const val KEY_LAST_URI = "last_uri"
-        const val KEY_LAST_WEB_URL = "last_web_url"
         const val BAR_HIDE_DELAY_MS = 3500L
         const val SCREEN_SAVER_DELAY_MS = 5 * 60 * 1000L
         const val CHARS_PER_PAGE = 1400
     }
 
     private lateinit var rvPages: RecyclerView
-    private lateinit var readerContainer: FrameLayout
-    private lateinit var webContainer: LinearLayout
     private lateinit var topBar: HorizontalScrollView
     private lateinit var bottomBar: LinearLayout
     private lateinit var tvPageIndicator: TextView
     private lateinit var etJumpPage: EditText
     private lateinit var etStaySec: EditText
-    private lateinit var etWebUrl: EditText
     private lateinit var btnTts: Button
     private lateinit var btnAutoScroll: Button
     private lateinit var btnTheme: Button
-    private lateinit var btnModeToggle: Button
     private lateinit var screenSaverOverlay: FrameLayout
     private lateinit var tvSaverStatus: TextView
 
@@ -68,7 +67,6 @@ class MainActivity : AppCompatActivity() {
     private var currentUri: Uri? = null
     private var currentPageIndex = 0
     private var isNightTheme = true
-    private var isWebMode = false
     private var isAutoScrolling = false
     private var isScreenSaverActive = false
 
@@ -76,21 +74,16 @@ class MainActivity : AppCompatActivity() {
     private var ttsReady = false
     private var isSpeaking = false
 
-    private var webFragment: WebReaderFragment? = null
-
     private val hideBarsRunnable = Runnable { setBarsVisible(false) }
     private val screenSaverRunnable = Runnable { enterScreenSaver() }
+
     private val autoScrollRunnable = object : Runnable {
         override fun run() {
-            if (!isAutoScrolling || isWebMode || pages.isEmpty()) return
-            val next = currentPageIndex + 1
-            if (next < pages.size) {
-                jumpToPage(next, save = true)
-                val sec = etStaySec.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 3L
-                uiHandler.postDelayed(this, sec * 1000L)
-            } else {
-                stopAutoScroll()
-            }
+            if (!isAutoScrolling) return
+            val speedLevel = etStaySec.text.toString().toIntOrNull()?.coerceIn(1, 10) ?: 3
+            val dyPx = 12 + speedLevel * 8
+            rvPages.scrollBy(0, dyPx)
+            uiHandler.postDelayed(this, 30L)
         }
     }
 
@@ -114,14 +107,9 @@ class MainActivity : AppCompatActivity() {
 
         bindViews()
         setupRecyclerView()
-        setupWebFragment()
         setupActions()
         initTts()
         applyTheme()
-
-        val savedUrl = prefs.getString(KEY_LAST_WEB_URL, "https://comic.naver.com/webtoon")
-            ?: "https://comic.naver.com/webtoon"
-        etWebUrl.setText(savedUrl)
 
         val lastUriStr = prefs.getString(KEY_LAST_URI, null)
         if (lastUriStr != null) {
@@ -135,18 +123,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         rvPages = findViewById(R.id.rvPages)
-        readerContainer = findViewById(R.id.readerContainer)
-        webContainer = findViewById(R.id.webContainer)
         topBar = findViewById(R.id.topBar)
         bottomBar = findViewById(R.id.bottomBar)
         tvPageIndicator = findViewById(R.id.tvPageIndicator)
         etJumpPage = findViewById(R.id.etJumpPage)
         etStaySec = findViewById(R.id.etStaySec)
-        etWebUrl = findViewById(R.id.etWebUrl)
         btnTts = findViewById(R.id.btnTts)
         btnAutoScroll = findViewById(R.id.btnAutoScroll)
         btnTheme = findViewById(R.id.btnTheme)
-        btnModeToggle = findViewById(R.id.btnModeToggle)
         screenSaverOverlay = findViewById(R.id.screenSaverOverlay)
         tvSaverStatus = findViewById(R.id.tvSaverStatus)
     }
@@ -154,13 +138,25 @@ class MainActivity : AppCompatActivity() {
     private fun setupRecyclerView() {
         pageAdapter = PageAdapter(
             items = pages,
-            onItemTap = {
+            onTapRatio = { ratio ->
                 if (isScreenSaverActive) {
                     exitScreenSaver()
-                } else {
-                    val nextVisible = topBar.visibility != View.VISIBLE
-                    setBarsVisible(nextVisible)
-                    recordUserActivity(showBars = nextVisible)
+                    return@PageAdapter
+                }
+                when {
+                    ratio < 0.30f -> {
+                        jumpToPage(currentPageIndex - 1, save = true)
+                        recordUserActivity(showBars = false)
+                    }
+                    ratio > 0.70f -> {
+                        jumpToPage(currentPageIndex + 1, save = true)
+                        recordUserActivity(showBars = false)
+                    }
+                    else -> {
+                        val nextVisible = topBar.visibility != View.VISIBLE
+                        setBarsVisible(nextVisible)
+                        recordUserActivity(showBars = nextVisible)
+                    }
                 }
             },
             isNight = { isNightTheme }
@@ -189,17 +185,6 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun setupWebFragment() {
-        val existing = supportFragmentManager.findFragmentById(R.id.webFragmentContainer) as? WebReaderFragment
-        val frag = existing ?: WebReaderFragment().also {
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.webFragmentContainer, it)
-                .commitNow()
-        }
-        frag.onUserInteract = { recordUserActivity(showBars = false) }
-        webFragment = frag
-    }
-
     private fun setupActions() {
         findViewById<Button>(R.id.btnOpenFile).setOnClickListener {
             recordUserActivity()
@@ -223,11 +208,6 @@ class MainActivity : AppCompatActivity() {
             toggleTtsCurrentPage()
         }
 
-        btnModeToggle.setOnClickListener {
-            recordUserActivity(showBars = true)
-            setWebMode(!isWebMode)
-        }
-
         btnAutoScroll.setOnClickListener {
             recordUserActivity(showBars = true)
             if (isAutoScrolling) stopAutoScroll() else startAutoScroll()
@@ -244,56 +224,37 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<Button>(R.id.btnWebGo).setOnClickListener {
-            recordUserActivity()
-            openEnteredUrl()
-        }
-
-        etWebUrl.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                recordUserActivity()
-                openEnteredUrl()
-                true
-            } else {
-                false
-            }
-        }
-
-        findViewById<Button>(R.id.btnWebBack).setOnClickListener {
-            recordUserActivity()
-            if (webFragment?.canGoBack() == true) {
-                webFragment?.goBack()
-            } else {
-                setWebMode(false)
-            }
-        }
-
         screenSaverOverlay.setOnClickListener {
             exitScreenSaver()
         }
     }
 
-    private fun openEnteredUrl() {
-        val raw = etWebUrl.text.toString().trim()
-        if (raw.isEmpty()) return
-        val normalized = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
-        prefs.edit().putString(KEY_LAST_WEB_URL, normalized).apply()
-        setWebMode(true)
-        webFragment?.loadUrl(normalized)
-    }
-
-    private fun setWebMode(enabled: Boolean) {
-        isWebMode = enabled
-        readerContainer.visibility = if (enabled) View.GONE else View.VISIBLE
-        webContainer.visibility = if (enabled) View.VISIBLE else View.GONE
-        btnModeToggle.text = if (enabled) "TXT" else "웹 / Web"
-        if (enabled) {
-            stopTts()
-            stopAutoScroll()
-            val url = prefs.getString(KEY_LAST_WEB_URL, etWebUrl.text.toString())
-            if (!url.isNullOrBlank()) {
-                webFragment?.loadUrl(url)
+    private fun detectCharset(uri: Uri): Charset {
+        val sample = ByteArray(16384)
+        var readTotal = 0
+        contentResolver.openInputStream(uri)?.use { raw ->
+            val bis = BufferedInputStream(raw)
+            while (readTotal < sample.size) {
+                val n = bis.read(sample, readTotal, sample.size - readTotal)
+                if (n <= 0) break
+                readTotal += n
             }
+        } ?: return Charsets.UTF_8
+
+        if (readTotal >= 3 &&
+            sample[0] == 0xEF.toByte() &&
+            sample[1] == 0xBB.toByte() &&
+            sample[2] == 0xBF.toByte()
+        ) {
+            return Charsets.UTF_8
+        }
+
+        return try {
+            val decoder = Charsets.UTF_8.newDecoder()
+            decoder.decode(ByteBuffer.wrap(sample, 0, readTotal))
+            Charsets.UTF_8
+        } catch (_: CharacterCodingException) {
+            Charset.forName("CP949")
         }
     }
 
@@ -302,8 +263,9 @@ class MainActivity : AppCompatActivity() {
         ioExecutor.execute {
             val loadedPages = mutableListOf<String>()
             try {
+                val charset = detectCharset(uri)
                 contentResolver.openInputStream(uri)?.use { input ->
-                    BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+                    BufferedReader(InputStreamReader(input, charset)).use { reader ->
                         val sb = StringBuilder(CHARS_PER_PAGE + 256)
                         val buf = CharArray(4096)
                         var read: Int
@@ -336,7 +298,6 @@ class MainActivity : AppCompatActivity() {
                 pages.clear()
                 pages.addAll(loadedPages)
                 pageAdapter.notifyDataSetChanged()
-                setWebMode(false)
                 val safeIndex = if (pages.isEmpty()) 0 else savedPage.coerceIn(0, pages.size - 1)
                 jumpToPage(safeIndex, save = false)
             }
@@ -427,9 +388,8 @@ class MainActivity : AppCompatActivity() {
         if (pages.isEmpty()) return
         isAutoScrolling = true
         btnAutoScroll.text = "정지 / Stop"
-        val sec = etStaySec.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 3L
         uiHandler.removeCallbacks(autoScrollRunnable)
-        uiHandler.postDelayed(autoScrollRunnable, sec * 1000L)
+        uiHandler.post(autoScrollRunnable)
     }
 
     private fun stopAutoScroll() {
@@ -537,7 +497,7 @@ class MainActivity : AppCompatActivity() {
 
     private class PageAdapter(
         private val items: List<String>,
-        private val onItemTap: () -> Unit,
+        private val onTapRatio: (Float) -> Unit,
         private val isNight: () -> Boolean
     ) : RecyclerView.Adapter<PageAdapter.PageHolder>() {
 
@@ -562,7 +522,13 @@ class MainActivity : AppCompatActivity() {
                 if (night) Color.parseColor("#E6E6EB") else Color.parseColor("#1D1D22")
             )
             holder.tv.text = items[position]
-            holder.tv.setOnClickListener { onItemTap() }
+            holder.tv.setOnTouchListener { v, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    val ratio = if (v.width > 0) event.x / v.width else 0.5f
+                    onTapRatio(ratio)
+                }
+                false
+            }
         }
 
         override fun getItemCount(): Int = items.size
