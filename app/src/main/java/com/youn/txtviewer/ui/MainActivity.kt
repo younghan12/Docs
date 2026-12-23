@@ -30,8 +30,8 @@ import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun detectCharset(uri: Uri): Charset {
-        val sample = ByteArray(65536)
+        val sample = ByteArray(262144)
         var readTotal = 0
         contentResolver.openInputStream(uri)?.use { raw ->
             val bis = BufferedInputStream(raw)
@@ -252,6 +252,7 @@ class MainActivity : AppCompatActivity() {
 
         if (readTotal == 0) return Charsets.UTF_8
 
+        // BOM 우선 판별
         if (readTotal >= 3 &&
             sample[0] == 0xEF.toByte() &&
             sample[1] == 0xBB.toByte() &&
@@ -259,31 +260,68 @@ class MainActivity : AppCompatActivity() {
         ) {
             return Charsets.UTF_8
         }
+        if (readTotal >= 2 && sample[0] == 0xFF.toByte() && sample[1] == 0xFE.toByte()) {
+            return Charsets.UTF_16LE
+        }
+        if (readTotal >= 2 && sample[0] == 0xFE.toByte() && sample[1] == 0xFF.toByte()) {
+            return Charsets.UTF_16BE
+        }
 
         val cp949 = Charset.forName("CP949")
-        val utf8Valid = try {
-            val decoder = Charsets.UTF_8.newDecoder()
-            decoder.decode(ByteBuffer.wrap(sample, 0, readTotal))
-            true
-        } catch (_: CharacterCodingException) {
-            false
+        val candidates = listOf(Charsets.UTF_8, cp949)
+
+        fun scoreCharset(cs: Charset): Int {
+            val decoder = cs.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE)
+            val charBuffer = try {
+                decoder.decode(ByteBuffer.wrap(sample, 0, readTotal))
+            } catch (_: Exception) {
+                return Int.MIN_VALUE
+            }
+
+            var score = 0
+            var hangulCount = 0
+            var replacementCount = 0
+            var controlCount = 0
+
+            for (i in 0 until charBuffer.length) {
+                val ch = charBuffer[i]
+                when {
+                    ch == '\uFFFD' -> replacementCount++
+                    ch in '\uAC00'..'\uD7A3' -> hangulCount++
+                    ch in '\u3131'..'\u318E' -> hangulCount += 1
+                    ch.code < 0x20 && ch != '\n' && ch != '\r' && ch != '\t' -> controlCount++
+                    ch in '\u0020'..'\u007E' -> score += 1
+                }
+            }
+
+            // 엄격 UTF-8 유효성 보너스
+            val strictUtf8Bonus = if (cs == Charsets.UTF_8) {
+                val strictDec = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                val ok = try {
+                    strictDec.decode(ByteBuffer.wrap(sample, 0, readTotal))
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                if (ok && hangulCount > 0) 50000 else if (ok) 5000 else -100000
+            } else {
+                0
+            }
+
+            score += strictUtf8Bonus
+            score += hangulCount * 6
+            score -= replacementCount * 200
+            score -= controlCount * 100
+            return score
         }
 
-        if (!utf8Valid) return cp949
-
-        val utf8Text = String(sample, 0, readTotal, Charsets.UTF_8)
-        val cp949Text = String(sample, 0, readTotal, cp949)
-
-        val utf8Hangul = utf8Text.count { it in '\uAC00'..'\uD7A3' }
-        val cp949Hangul = cp949Text.count { it in '\uAC00'..'\uD7A3' }
-        val utf8Replacement = utf8Text.count { it == '\uFFFD' }
-        val cp949Replacement = cp949Text.count { it == '\uFFFD' }
-
-        return if (cp949Replacement < utf8Replacement || cp949Hangul > utf8Hangul * 1.3) {
-            cp949
-        } else {
-            Charsets.UTF_8
-        }
+        val utf8Score = scoreCharset(Charsets.UTF_8)
+        val cp949Score = scoreCharset(cp949)
+        return if (cp949Score > utf8Score) cp949 else candidates.first()
     }
 
     private fun loadTxtFromUri(uri: Uri, restoreSaved: Boolean) {
@@ -293,12 +331,22 @@ class MainActivity : AppCompatActivity() {
             try {
                 val charset = detectCharset(uri)
                 contentResolver.openInputStream(uri)?.use { input ->
-                    BufferedReader(InputStreamReader(input, charset)).use { reader ->
+                    val decoder = charset.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPLACE)
+                        .onUnmappableCharacter(CodingErrorAction.REPLACE)
+                    BufferedReader(InputStreamReader(input, decoder)).use { reader ->
                         val sb = StringBuilder(CHARS_PER_PAGE + 256)
                         val buf = CharArray(4096)
                         var read: Int
+                        var firstChunk = true
                         while (reader.read(buf).also { read = it } != -1) {
-                            sb.append(buf, 0, read)
+                            if (firstChunk && read > 0 && buf[0] == '\uFEFF') {
+                                sb.append(buf, 1, read - 1)
+                                firstChunk = false
+                            } else {
+                                sb.append(buf, 0, read)
+                                firstChunk = false
+                            }
                             while (sb.length >= CHARS_PER_PAGE) {
                                 loadedPages.add(sb.substring(0, CHARS_PER_PAGE))
                                 sb.delete(0, CHARS_PER_PAGE)
