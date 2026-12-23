@@ -454,6 +454,227 @@ class MainActivity : AppCompatActivity() {
             currentScreenPage = current
             tvPageIndicator.text = "$current / $total"
         } else {
-            tvPageIndicator.text = "${currentPageIndex + 1} /${pages.size}"
+            tvPageIndicator.text = "${currentPageIndex + 1} / ${pages.size}"
         }
     }
+
+    private fun showBookmarkDialog() {
+        val labels = mutableListOf("현재 페이지 책갈피 추가 (${currentPageIndex + 1}p)")
+        bookmarks.forEach { p -> labels.add("이동: ${p + 1}p") }
+        AlertDialog.Builder(this)
+            .setTitle("책갈피 / Marks")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    if (!bookmarks.contains(currentPageIndex)) {
+                        bookmarks.add(currentPageIndex)
+                        bookmarks.sort()
+                    }
+                    Toast.makeText(this, "${currentPageIndex + 1}페이지 저장", Toast.LENGTH_SHORT).show()
+                } else {
+                    jumpToItemPage(bookmarks[which - 1], save = true)
+                }
+            }
+            .show()
+    }
+
+    private fun initTts() {
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val res = tts?.setLanguage(Locale.KOREAN)
+                ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+    }
+
+    private fun toggleTtsCurrentPage() {
+        if (!ttsReady) {
+            Toast.makeText(this, "TTS 엔진 준비 중입니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isSpeaking) {
+            stopTts()
+            return
+        }
+        val text = pages.getOrNull(currentPageIndex)?.take(3800).orEmpty()
+        if (text.isBlank()) {
+            Toast.makeText(this, "읽을 텍스트가 없습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isSpeaking = true
+        btnTts.text = "TTS 정지"
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "page_$currentPageIndex")
+    }
+
+    private fun stopTts() {
+        tts?.stop()
+        isSpeaking = false
+        btnTts.text = "TTS 재생"
+    }
+
+    private fun startAutoScroll() {
+        if (pages.isEmpty()) return
+        isAutoScrolling = true
+        btnAutoScroll.text = "정지 / Stop"
+        uiHandler.removeCallbacks(autoScrollRunnable)
+        uiHandler.post(autoScrollRunnable)
+    }
+
+    private fun stopAutoScroll() {
+        isAutoScrolling = false
+        btnAutoScroll.text = "자동 / Auto"
+        uiHandler.removeCallbacks(autoScrollRunnable)
+    }
+
+    private fun applyTheme() {
+        val bg = if (isNightTheme) Color.parseColor("#121216") else Color.parseColor("#F5F3EE")
+        findViewById<FrameLayout>(R.id.rootLayout).setBackgroundColor(bg)
+        pageAdapter.notifyDataSetChanged()
+    }
+
+    private fun setBarsVisible(visible: Boolean) {
+        barsVisible = visible
+        uiHandler.removeCallbacks(hideBarsRunnable)
+
+        topBar.animate().cancel()
+        bottomBar.animate().cancel()
+
+        if (visible) {
+            topBar.visibility = View.VISIBLE
+            bottomBar.visibility = View.VISIBLE
+            topBar.alpha = 1f
+            bottomBar.alpha = 1f
+            if (!isSpeaking) {
+                uiHandler.postDelayed(hideBarsRunnable, BAR_HIDE_DELAY_MS)
+            }
+        } else {
+            topBar.animate().alpha(0f).setDuration(150).withEndAction {
+                if (!barsVisible) topBar.visibility = View.GONE
+            }.start()
+            bottomBar.animate().alpha(0f).setDuration(150).withEndAction {
+                if (!barsVisible) bottomBar.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun recordUserActivity(showBars: Boolean = false) {
+        if (isScreenSaverActive) {
+            exitScreenSaver()
+            return
+        }
+        if (showBars) {
+            setBarsVisible(true)
+        }
+        uiHandler.removeCallbacks(screenSaverRunnable)
+        uiHandler.postDelayed(screenSaverRunnable, SCREEN_SAVER_DELAY_MS)
+    }
+
+    private fun enterScreenSaver() {
+        isScreenSaverActive = true
+        uiHandler.removeCallbacks(hideBarsRunnable)
+        barsVisible = false
+        topBar.animate().cancel()
+        bottomBar.animate().cancel()
+        topBar.visibility = View.GONE
+        bottomBar.visibility = View.GONE
+
+        val pageText = if (totalScreenPages == 0) "대기 중" else "$currentScreenPage / $totalScreenPages"
+        tvSaverStatus.text = if (isSpeaking) "TTS 재생 중 · $pageText" else "화면보호기 · $pageText"
+
+        screenSaverOverlay.animate().cancel()
+        screenSaverOverlay.alpha = 0f
+        screenSaverOverlay.visibility = View.VISIBLE
+        screenSaverOverlay.animate().alpha(1f).setDuration(250).start()
+
+        window.attributes = window.attributes.apply {
+            screenBrightness = 0.02f
+        }
+    }
+
+    private fun exitScreenSaver() {
+        isScreenSaverActive = false
+        screenSaverOverlay.animate().cancel()
+        screenSaverOverlay.animate().alpha(0f).setDuration(180).withEndAction {
+            if (!isScreenSaverActive) screenSaverOverlay.visibility = View.GONE
+        }.start()
+
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        setBarsVisible(true)
+        uiHandler.removeCallbacks(screenSaverRunnable)
+        uiHandler.postDelayed(screenSaverRunnable, SCREEN_SAVER_DELAY_MS)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_DOWN) {
+            recordUserActivity(showBars = false)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        recordUserActivity(showBars = false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveCurrentPage()
+        uiHandler.removeCallbacks(hideBarsRunnable)
+        uiHandler.removeCallbacks(screenSaverRunnable)
+    }
+
+    override fun onDestroy() {
+        stopAutoScroll()
+        tts?.stop()
+        tts?.shutdown()
+        ioExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    private class PageAdapter(
+        private val items: List<String>,
+        private val isNight: () -> Boolean
+    ) : RecyclerView.Adapter<PageAdapter.PageHolder>() {
+
+        class PageHolder(val container: FrameLayout, val tv: TextView) : RecyclerView.ViewHolder(container)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
+            val dm = parent.resources.displayMetrics
+            val maxWidthPx = (640 * dm.density).toInt()
+            val sidePad = if (dm.widthPixels > maxWidthPx) {
+                ((dm.widthPixels - maxWidthPx) / 2).coerceAtLeast(44)
+            } else {
+                44
+            }
+
+            val container = FrameLayout(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val tv = TextView(parent.context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                setPadding(sidePad, 24, sidePad, 48)
+                textSize = 18f
+                setLineSpacing(12f, 1.25f)
+            }
+            container.addView(tv)
+            return PageHolder(container, tv)
+        }
+
+        override fun onBindViewHolder(holder: PageHolder, position: Int) {
+            val night = isNight()
+            holder.tv.setTextColor(
+                if (night) Color.parseColor("#E6E6EB") else Color.parseColor("#1D1D22")
+            )
+            holder.tv.text = items[position]
+        }
+
+        override fun getItemCount(): Int = items.size
+    }
+}
