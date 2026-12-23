@@ -1,4 +1,4 @@
-package com.youn.txtviewer
+package com.youn.txtviewer.ui
 
 import android.content.Intent
 import android.graphics.Color
@@ -25,6 +25,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.youn.txtviewer.R
 import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -66,6 +67,8 @@ class MainActivity : AppCompatActivity() {
 
     private var currentUri: Uri? = null
     private var currentPageIndex = 0
+    private var totalScreenPages = 0
+    private var currentScreenPage = 0
     private var isNightTheme = true
     private var isAutoScrolling = false
     private var isScreenSaverActive = false
@@ -82,7 +85,8 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (!isAutoScrolling) return
             val speedLevel = etStaySec.text.toString().toIntOrNull()?.coerceIn(1, 10) ?: 3
-            val dyPx = 12 + speedLevel * 8
+            val density = resources.displayMetrics.density
+            val dyPx = ((4 + speedLevel * 3) * density).toInt()
             rvPages.scrollBy(0, dyPx)
             uiHandler.postDelayed(this, 30L)
         }
@@ -113,11 +117,11 @@ class MainActivity : AppCompatActivity() {
                 val ratio = e.x / width
                 when {
                     ratio < 0.30f -> {
-                        jumpToPage(currentPageIndex - 1, save = true)
+                        scrollByOneScreenPage(forward = false)
                         recordUserActivity(showBars = false)
                     }
                     ratio > 0.70f -> {
-                        jumpToPage(currentPageIndex + 1, save = true)
+                        scrollByOneScreenPage(forward = true)
                         recordUserActivity(showBars = false)
                     }
                     else -> {
@@ -192,14 +196,92 @@ class MainActivity : AppCompatActivity() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
                 val pos = lm.findFirstVisibleItemPosition()
-                if (pos >= 0 && pos != currentPageIndex) {
+                if (pos >= 0) {
                     currentPageIndex = pos
                     saveCurrentPage()
-                    updatePageIndicator()
+                }
+                updatePageIndicator()
+                if (dy != 0) {
                     recordUserActivity(showBars = false)
                 }
             }
         })
+    }
+
+    /**
+     * 현재 화면의 맨 아랫줄(또는 첫 줄)을 기준으로 정확히 한 화면 이동합니다.
+     */
+    private fun scrollByOneScreenPage(forward: Boolean) {
+        if (pages.isEmpty()) return
+        val lm = rvPages.layoutManager as? LinearLayoutManager ?: return
+
+        val topInset = if (topBar.visibility == View.VISIBLE) topBar.height else rvPages.paddingTop
+        val bottomInset = if (bottomBar.visibility == View.VISIBLE) bottomBar.height else rvPages.paddingBottom
+        val visibleHeight = (rvPages.height - topInset - bottomInset).coerceAtLeast(200)
+
+        val dy = if (forward) {
+            findNextAnchorDelta(lm, topInset, rvPages.height - bottomInset)
+                ?: (visibleHeight * 0.92f).toInt()
+        } else {
+            findPrevAnchorDelta(lm, topInset, rvPages.height - bottomInset)
+                ?: -(visibleHeight * 0.92f).toInt()
+        }
+
+        if (dy != 0) {
+            rvPages.scrollBy(0, dy)
+            uiHandler.postDelayed({ updatePageIndicator() }, 80L)
+        }
+    }
+
+    private fun findNextAnchorDelta(
+        lm: LinearLayoutManager,
+        topLimit: Int,
+        bottomLimit: Int
+    ): Int? {
+        for (i in lm.childCount - 1 downTo 0) {
+            val child = lm.getChildAt(i) ?: continue
+            val holder = rvPages.getChildViewHolder(child) as? PageAdapter.PageHolder ?: continue
+            if (child.top < bottomLimit && child.bottom > topLimit) {
+                val tv = holder.tv
+                val layout = tv.layout ?: continue
+                val localBottomLimit = (bottomLimit - child.top - tv.paddingTop)
+                    .coerceAtMost(tv.height - tv.paddingTop - tv.paddingBottom)
+                if (localBottomLimit <= 0) continue
+
+                val line = layout.getLineForVertical(localBottomLimit)
+                val safeLine = if (layout.getLineBottom(line) > localBottomLimit && line > 0) {
+                    line - 1
+                } else {
+                    line
+                }
+                val lastVisibleLineBottomInRv = child.top + tv.paddingTop + layout.getLineBottom(safeLine)
+                val delta = lastVisibleLineBottomInRv - topLimit - (layout.getLineDescent(safeLine) / 2)
+                if (delta > 40) return delta
+            }
+        }
+        return null
+    }
+
+    private fun findPrevAnchorDelta(
+        lm: LinearLayoutManager,
+        topLimit: Int,
+        bottomLimit: Int
+    ): Int? {
+        for (i in 0 until lm.childCount) {
+            val child = lm.getChildAt(i) ?: continue
+            val holder = rvPages.getChildViewHolder(child) as? PageAdapter.PageHolder ?: continue
+            if (child.bottom > topLimit && child.top < bottomLimit) {
+                val tv = holder.tv
+                val layout = tv.layout ?: continue
+                val localTopLimit = (topLimit - child.top - tv.paddingTop).coerceAtLeast(0)
+                val line = layout.getLineForVertical(localTopLimit)
+                val firstVisibleLineTopInRv = child.top + tv.paddingTop + layout.getLineTop(line)
+                val visibleSpan = (bottomLimit - topLimit).coerceAtLeast(200)
+                val delta = (firstVisibleLineTopInRv - bottomLimit) + (layout.getLineAscent(line) / 2)
+                if (delta < -40) return delta.coerceAtLeast(-visibleSpan)
+            }
+        }
+        return null
     }
 
     private fun setupActions() {
@@ -232,8 +314,8 @@ class MainActivity : AppCompatActivity() {
 
         etJumpPage.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                val target = (etJumpPage.text.toString().toIntOrNull() ?: 1) - 1
-                jumpToPage(target, save = true)
+                val targetScreenPage = (etJumpPage.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1)
+                jumpToScreenPage(targetScreenPage)
                 recordUserActivity(showBars = true)
                 true
             } else {
@@ -316,12 +398,12 @@ class MainActivity : AppCompatActivity() {
                 pages.addAll(loadedPages)
                 pageAdapter.notifyDataSetChanged()
                 val safeIndex = if (pages.isEmpty()) 0 else savedPage.coerceIn(0, pages.size - 1)
-                jumpToPage(safeIndex, save = false)
+                jumpToItemPage(safeIndex, save = false)
             }
         }
     }
 
-    private fun jumpToPage(index: Int, save: Boolean) {
+    private fun jumpToItemPage(index: Int, save: Boolean) {
         if (pages.isEmpty()) {
             currentPageIndex = 0
             updatePageIndicator()
@@ -334,6 +416,18 @@ class MainActivity : AppCompatActivity() {
         if (save) saveCurrentPage()
     }
 
+    private fun jumpToScreenPage(targetOneBased: Int) {
+        if (pages.isEmpty()) return
+        val range = rvPages.computeVerticalScrollRange().coerceAtLeast(1)
+        val extent = rvPages.computeVerticalScrollExtent().coerceAtLeast(1)
+        val step = (extent * 0.90f).toInt().coerceAtLeast(200)
+        val maxOffset = (range - extent).coerceAtLeast(0)
+        val desiredOffset = ((targetOneBased - 1) * step).coerceIn(0, maxOffset)
+        val currentOffset = rvPages.computeVerticalScrollOffset()
+        rvPages.scrollBy(0, desiredOffset - currentOffset)
+        uiHandler.postDelayed({ updatePageIndicator() }, 80L)
+    }
+
     private fun saveCurrentPage() {
         val uriStr = currentUri?.toString() ?: return
         prefs.edit()
@@ -343,9 +437,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePageIndicator() {
-        val total = pages.size
-        val current = if (total == 0) 0 else currentPageIndex + 1
-        tvPageIndicator.text = "$current / $total"
+        if (pages.isEmpty()) {
+            currentScreenPage = 0
+            totalScreenPages = 0
+            tvPageIndicator.text = "0 / 0"
+            return
+        }
+        val range = rvPages.computeVerticalScrollRange()
+        val extent = rvPages.computeVerticalScrollExtent()
+        val offset = rvPages.computeVerticalScrollOffset()
+        if (range > 0 && extent > 0) {
+            val step = (extent * 0.90f).toInt().coerceAtLeast(200)
+            val total = ((range - extent).coerceAtLeast(0) / step) + 1
+            val current = ((offset.coerceAtLeast(0) / step) + 1).coerceIn(1, total)
+            totalScreenPages = total
+            currentScreenPage = current
+            tvPageIndicator.text = "$current / $total"
+        } else {
+            tvPageIndicator.text = "${currentPageIndex + 1} / ${pages.size}"
+        }
     }
 
     private fun showBookmarkDialog() {
@@ -361,7 +471,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     Toast.makeText(this, "${currentPageIndex + 1}페이지 저장", Toast.LENGTH_SHORT).show()
                 } else {
-                    jumpToPage(bookmarks[which - 1], save = true)
+                    jumpToItemPage(bookmarks[which - 1], save = true)
                 }
             }
             .show()
@@ -467,7 +577,7 @@ class MainActivity : AppCompatActivity() {
         topBar.visibility = View.GONE
         bottomBar.visibility = View.GONE
 
-        val pageText = if (pages.isEmpty()) "대기 중" else "${currentPageIndex + 1} / ${pages.size}"
+        val pageText = if (totalScreenPages == 0) "대기 중" else "$currentScreenPage / $totalScreenPages"
         tvSaverStatus.text = if (isSpeaking) "TTS 재생 중 · $pageText" else "화면보호기 · $pageText"
 
         screenSaverOverlay.animate().cancel()
@@ -527,19 +637,34 @@ class MainActivity : AppCompatActivity() {
         private val isNight: () -> Boolean
     ) : RecyclerView.Adapter<PageAdapter.PageHolder>() {
 
-        class PageHolder(val tv: TextView) : RecyclerView.ViewHolder(tv)
+        class PageHolder(val container: FrameLayout, val tv: TextView) : RecyclerView.ViewHolder(container)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
-            val tv = TextView(parent.context).apply {
+            val dm = parent.resources.displayMetrics
+            val maxWidthPx = (640 * dm.density).toInt()
+            val sidePad = if (dm.widthPixels > maxWidthPx) {
+                ((dm.widthPixels - maxWidthPx) / 2).coerceAtLeast(44)
+            } else {
+                44
+            }
+
+            val container = FrameLayout(parent.context).apply {
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                setPadding(44, 24, 44, 48)
+            }
+            val tv = TextView(parent.context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+                setPadding(sidePad, 24, sidePad, 48)
                 textSize = 18f
                 setLineSpacing(12f, 1.25f)
             }
-            return PageHolder(tv)
+            container.addView(tv)
+            return PageHolder(container, tv)
         }
 
         override fun onBindViewHolder(holder: PageHolder, position: Int) {
