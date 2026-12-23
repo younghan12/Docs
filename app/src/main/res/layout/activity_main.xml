@@ -5,80 +5,14 @@
     android:layout_height="match_parent"
     android:background="#121216">
 
-    <!-- TXT 뷰어 영역 -->
-    <FrameLayout
-        android:id="@+id/readerContainer"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvPages"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingTop="88dp"
-            android:paddingBottom="104dp" />
-    </FrameLayout>
-
-    <!-- 웹 브라우징 영역 -->
-    <LinearLayout
-        android:id="@+id/webContainer"
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvPages"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
         android:paddingTop="84dp"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#1B1B22"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp">
-
-            <Button
-                android:id="@+id/btnWebBack"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="←"
-                android:textSize="14sp" />
-
-            <EditText
-                android:id="@+id/etWebUrl"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginHorizontal="6dp"
-                android:layout_weight="1"
-                android:background="#2A2A35"
-                android:hint="URL 입력 / Enter URL"
-                android:imeOptions="actionGo"
-                android:inputType="textUri"
-                android:paddingHorizontal="12dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#9A9AA8"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btnWebGo"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:paddingHorizontal="12dp"
-                android:text="이동 / Go"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <FrameLayout
-            android:id="@+id/webFragmentContainer"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-    </LinearLayout>
+        android:paddingBottom="104dp" />
 
     <!-- 상단 바 -->
     <HorizontalScrollView
@@ -126,15 +60,7 @@
                 android:id="@+id/btnTts"
                 android:layout_width="wrap_content"
                 android:layout_height="42dp"
-                android:layout_marginEnd="6dp"
                 android:text="TTS 재생"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/btnModeToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="42dp"
-                android:text="웹 / Web"
                 android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>
@@ -187,7 +113,7 @@
                 android:layout_height="42dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
-                android:hint="초"
+                android:hint="속도"
                 android:inputType="number"
                 android:singleLine="true"
                 android:text="3"
@@ -237,7 +163,6 @@
                 android:textSize="16sp" />
 
             <TextView
-                android:id="@+id/tvSaverHint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
