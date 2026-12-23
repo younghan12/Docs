@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun detectCharset(uri: Uri): Charset {
-        val sample = ByteArray(16384)
+        val sample = ByteArray(65536)
         var readTotal = 0
         contentResolver.openInputStream(uri)?.use { raw ->
             val bis = BufferedInputStream(raw)
@@ -342,6 +342,8 @@ class MainActivity : AppCompatActivity() {
             }
         } ?: return Charsets.UTF_8
 
+        if (readTotal == 0) return Charsets.UTF_8
+
         if (readTotal >= 3 &&
             sample[0] == 0xEF.toByte() &&
             sample[1] == 0xBB.toByte() &&
@@ -350,12 +352,29 @@ class MainActivity : AppCompatActivity() {
             return Charsets.UTF_8
         }
 
-        return try {
+        val cp949 = Charset.forName("CP949")
+        val utf8Valid = try {
             val decoder = Charsets.UTF_8.newDecoder()
             decoder.decode(ByteBuffer.wrap(sample, 0, readTotal))
-            Charsets.UTF_8
+            true
         } catch (_: CharacterCodingException) {
-            Charset.forName("CP949")
+            false
+        }
+
+        if (!utf8Valid) return cp949
+
+        val utf8Text = String(sample, 0, readTotal, Charsets.UTF_8)
+        val cp949Text = String(sample, 0, readTotal, cp949)
+
+        val utf8Hangul = utf8Text.count { it in '\uAC00'..'\uD7A3' }
+        val cp949Hangul = cp949Text.count { it in '\uAC00'..'\uD7A3' }
+        val utf8Replacement = utf8Text.count { it == '\uFFFD' }
+        val cp949Replacement = cp949Text.count { it == '\uFFFD' }
+
+        return if (cp949Replacement < utf8Replacement || cp949Hangul > utf8Hangul * 1.3) {
+            cp949
+        } else {
+            Charsets.UTF_8
         }
     }
 
